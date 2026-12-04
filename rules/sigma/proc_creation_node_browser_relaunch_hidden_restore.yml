@@ -1,0 +1,46 @@
+title: Node.js Relaunching Chrome or Brave With the Crash Restore Bubble Hidden
+id: 5a810ae4-a50f-4f1a-84ee-00e51e3757ce
+status: experimental
+description: |
+    Detects node starting Chrome or Brave with --restore-last-session and
+    --hide-crash-restore-bubble. The OtterCandy wallet module (DPRK, Contagious Interview)
+    kills the browser, patches a wallet extension in the profile's service worker cache,
+    marks the profile as cleanly closed in Preferences and starts the browser again this
+    way, so the user sees the window blink and their tabs come back with no crash prompt.
+    On macOS it goes through "open -a <browser> --args", so the child is /usr/bin/open.
+references:
+    - https://n4uu.github.io/2026/ottercandy-polygon-address-book/#the-wallet-module
+author: n4uu
+date: 2026-12-04
+tags:
+    - attack.persistence
+    - attack.t1176.001
+    - attack.execution
+    - attack.t1059.007
+    - detection.emerging-threats
+logsource:
+    category: process_creation
+detection:
+    selection_parent:
+        ParentImage|endswith:
+            - '\node.exe'
+            - '/node'
+    selection_img:
+        Image|endswith:
+            - '\chrome.exe'
+            - '\brave.exe'
+            - '/chrome'
+            - '/google-chrome'
+            - '/google-chrome-stable'
+            - '/brave'
+            - '/brave-browser'
+            - '/brave-browser-stable'
+            - '/usr/bin/open'
+    selection_cli:
+        CommandLine|contains|all:
+            - '--restore-last-session'
+            - '--hide-crash-restore-bubble'
+    condition: all of selection_*
+falsepositives:
+    - Node.js tools that restart the user's own browser profile after changing it (rare; automation frameworks launch their own profiles)
+level: high

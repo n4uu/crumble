@@ -80,5 +80,13 @@
   "testdata/rules/pos/ethindex.deobf.js": [
     "PolinRider_EthIndex_BSC_Stage_Loader"
   ],
-  "testdata/rules/neg/web3-indexer.js": []
+  "testdata/rules/neg/web3-indexer.js": [],
+  "testdata/rules/pos/scriptcache/patched_report_0": [
+    "OtterCandy_MMC_Patched_ScriptCache_Entry"
+  ],
+  "testdata/rules/pos/scriptcache/patched_otherpath_0": [
+    "OtterCandy_MMC_Patched_ScriptCache_Entry"
+  ],
+  "testdata/rules/neg/scriptcache/clean_0.mmc.bak": [],
+  "testdata/rules/neg/scriptcache/telemetry_0": []
 }

@@ -280,6 +280,7 @@ YARA (`rules/yara/ottercookie.yar`):
 | `ContagiousInterview_TCP_Backdoor` | deobfuscated | `net` + child_process + JSON status lines + two of `vscode-ext.lock`, `.git-checker`, `ss_exec`, `URLS` |
 | `PolinRider_NullReceiver_Loader` | deobfuscated or plain | Ethereum RPC + `/0x/cls` and `/0x/ls` + `x-payload-b64` or `Sec-V`; fires on all six NullReceiver loaders from MalwareBazaar on 7 November 2026 |
 | `PolinRider_EthIndex_BSC_Stage_Loader` | deobfuscated | Ethereum block scan + a BSC node + `?.?` + the recipient read as `substring(2, 10)`: the 7 October 2026 loaders that point to BSC stages by block and position |
+| `OtterCandy_MMC_Patched_ScriptCache_Entry` | browser profile | a Chromium cache entry under `Service Worker/ScriptCache` whose wallet extension script carries the `fetch` the OtterCandy wallet module injects to post the unlock password; run it over Chrome's and Brave's user data |
 
 Most rules target deobfuscated source on purpose. Every literal they would
 need is hidden by the string array until it's undone, and a rule written
@@ -305,6 +306,9 @@ Sigma (`rules/sigma/`):
 | Node.js launching a detached hidden command | process_creation / windows | `cmd.exe /d /s /c` wrapping `start /b cmd /c "cd /d ..."`, the backdoor's `ss_exec` |
 | Node.js REPL started by another Node.js process | process_creation | `node -i` with a `node` parent, how NullReceiver runs its stages without a script on disk |
 | Node.js writing to editor or npm startup code | file_event | `node` writing `@vscode/deviceid/dist/index.js` or npm's `lib/cli.js`, the RAT's persistence; npm self-update excluded |
+| Service worker cache or session file backed up with an mmc suffix | file_event | `.mmc.bak` next to a `Service Worker` cache entry, `.mmc_bak` on the session files: the OtterCandy wallet module patching an extension |
+| Headless browser bridge on a /tmp profile | process_creation / macos | Chrome or Brave (or `open`) with `--headless`, `--remote-debugging-port`, `--allow-file-access-from-files` and `--user-data-dir=/tmp/...`, how the module reads and writes the profile past macOS privacy controls; `mmc-cdp-` on its own is enough |
+| Node.js relaunching the browser with the crash bubble hidden | process_creation | `node` starting Chrome, Brave or `open` with `--restore-last-session --hide-crash-restore-bubble` after patching |
 
 Suricata (`rules/suricata/`): the raw TCP backdoor's first line,
 `{"status":"connected","message":"<platform>?<id>?<host>?<marker>",...}`, on
@@ -315,12 +319,23 @@ a plain-HTTP request to port 443 for `/0x/...` with a `Sec-V` header, and a
 response carrying `X-Payload-B64`. The negative capture has ordinary
 `Sec-Fetch-*` and `X-Payload-*` headers and a `Sec-V` header outside `/0x/`.
 
+For OtterCandy, six more: a patched wallet posting its password (keyed on the
+`{"t":...,"p":...,...,"extID":"...","profile":"..."}` body, not the path),
+the wallet module's `/api/mmc/progress` beacon, PrintHost.exe's
+`/api/client/*` requests with `X-Collector-Token` and its `PrintSpoolHost/`
+agent, and the operator's QuickNode name in DNS and in the TLS SNI. The
+negatives are telemetry with a similar JSON body, the token header on
+another path, the agent string in the middle of a browser's, and other
+Polygon nodes.
+
 `make test-rules` runs every YARA rule against `testdata/rules/expect.json`
 (exact match sets, negatives included) and validates the Sigma rules with
 pySigma. `make test-suricata` generates synthetic captures, one speaking the
-backdoor protocol and the NullReceiver stage fetch, and one with the same
-JSON and similar headers where nothing must fire, and checks the alert
-counts. CI does all three.
+backdoor protocol, the NullReceiver stage fetch and the OtterCandy flows,
+and one with the same JSON and similar headers where nothing must fire, and
+checks the alert counts. The ScriptCache entries the YARA rule is tested on
+are synthetic too, written by `scripts/gen_scriptcache_fixtures.py`. CI does
+all three.
 
 ## Install
 
@@ -435,6 +450,8 @@ sample contained text aimed at the analyst or at an LLM.
 - Microsoft, [Contagious Interview: malware delivered through fake developer job interviews](https://www.microsoft.com/en-us/security/blog/2026/03/11/contagious-interview-malware-delivered-through-fake-developer-job-interviews/)
 - MITRE ATT&CK, [BeaverTail (S1246)](https://attack.mitre.org/software/S1246/)
 - ANY.RUN, [InvisibleFerret technical analysis](https://anyrun.substack.com/p/invisibleferret-malware-technical) (`/pdown`, `/keys`, ports 1244/1245)
+- OtterCandy wallet module and resolver contracts: [One wallet, six contracts](https://n4uu.github.io/2026/ottercandy-polygon-address-book/); the delivered files of that chain are covered by [Neo23x0/signature-base#428](https://github.com/Neo23x0/signature-base/pull/428) and [SigmaHQ/sigma#6500](https://github.com/SigmaHQ/sigma/pull/6500)
+- Chromium disk cache, [simple cache entry format](https://chromium.googlesource.com/chromium/src/+/main/net/disk_cache/simple/simple_entry_format.h)
 - Protocol specs: [engine.io-protocol](https://github.com/socketio/engine.io-protocol), [socket.io-protocol](https://github.com/socketio/socket.io-protocol), [RFC 6455](https://www.rfc-editor.org/rfc/rfc6455), [RFC 7692](https://www.rfc-editor.org/rfc/rfc7692)
 
 See also [prowl](https://github.com/n4uu/prowl), which hunts the

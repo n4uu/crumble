@@ -25,9 +25,11 @@ test-rules:
 test-suricata:
 	./scripts/test_suricata.sh
 
-# Regenerates the obfuscated JS fixtures (needs node/npx). Output is committed.
+# Regenerates the obfuscated JS fixtures (needs node/npx) and the synthetic
+# ScriptCache entries. Output is committed.
 fixtures:
 	./scripts/gen-fixtures.sh
+	python3 scripts/gen_scriptcache_fixtures.py
 
 # Writes a synthetic C2 capture and decodes it.
 demo: build

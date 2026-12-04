@@ -1,0 +1,44 @@
+title: Headless Chrome or Brave With Remote Debugging and File Access on a /tmp Profile - macOS
+id: c8ecd461-100d-446e-a6d2-1cf7b5baea87
+status: experimental
+description: |
+    Detects a second, headless copy of Chrome or Brave started with a DevTools port, file
+    access for file:// pages and a throwaway profile under /tmp. The OtterCandy wallet
+    module (DPRK, Contagious Interview) does this on macOS to get around privacy controls
+    that stop node from reading the browser's data folder: through the DevTools protocol
+    it has a page fetch() the real profile's files and, with Page.setDownloadBehavior,
+    write patched copies back. It starts the bridge with
+    open -g -n -a "Google Chrome" --args --user-data-dir=/tmp/mmc-cdp-chrome-<ms> --remote-debugging-port=19221 --headless=new --allow-file-access-from-files,
+    and Brave on port 19222 with --disable-web-security.
+references:
+    - https://n4uu.github.io/2026/ottercandy-polygon-address-book/#macos-let-the-browser-do-it
+author: n4uu
+date: 2026-12-04
+tags:
+    - attack.collection
+    - attack.t1005
+    - attack.credential-access
+    - attack.t1555.003
+    - detection.emerging-threats
+logsource:
+    category: process_creation
+    product: macos
+detection:
+    selection_img_browser:
+        Image|endswith:
+            - '/Google Chrome'
+            - '/Brave Browser'
+    selection_img_open:
+        Image: '/usr/bin/open'
+    selection_cli_mmc:
+        CommandLine|contains: '--user-data-dir=/tmp/mmc-cdp-'
+    selection_cli_bridge:
+        CommandLine|contains|all:
+            - '--headless'
+            - '--remote-debugging-port='
+            - '--allow-file-access-from-files'
+            - '--user-data-dir=/tmp/'
+    condition: 1 of selection_img_* and 1 of selection_cli_*
+falsepositives:
+    - Browser automation on macOS that keeps its profile under /tmp and loads file:// pages (some test runners). The mmc-cdp profile name has none.
+level: high

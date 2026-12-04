@@ -6,7 +6,11 @@ MachineGuid. The positive capture speaks the raw TCP backdoor protocol as
 reconstructed by crumble, and a PolinRider NullReceiver stage fetch; the
 negative one has the same JSON and similar HTTP headers in places the rules
 must ignore (an HTTP body, another app, an inbound connection, ordinary
-Sec-Fetch and X-Payload-* headers).
+Sec-Fetch and X-Payload-* headers). The OtterCandy flows are a patched wallet
+posting its password, the module's progress beacon, PrintHost.exe checking in,
+and the lookup of the operator's QuickNode name over DNS and in a TLS
+ClientHello; their negatives are look-alike JSON bodies, the token header on
+another path, and other Polygon nodes.
 
     python3 scripts/gen_suricata_pcaps.py pos.pcap neg.pcap
 """
@@ -27,6 +31,27 @@ def pkt(src, dst, sp, dp, seq, ack, flags, data=b""):
     iph = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(tcp), 1, 0, 64, 6, 0, ip4(src), ip4(dst))
     iph = iph[:10] + struct.pack("!H", csum(iph)) + iph[12:]
     return b"\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\x08\x00" + iph + tcp
+
+def udp(src, dst, sp, dp, data):
+    u = struct.pack("!HHHH", sp, dp, 8 + len(data), 0) + data
+    ph = ip4(src) + ip4(dst) + struct.pack("!BBH", 0, 17, len(u))
+    u = u[:6] + struct.pack("!H", csum(ph + u) or 0xffff) + u[8:]
+    iph = struct.pack("!BBHHHBBH4s4s", 0x45, 0, 20 + len(u), 1, 0, 64, 17, 0, ip4(src), ip4(dst))
+    iph = iph[:10] + struct.pack("!H", csum(iph)) + iph[12:]
+    return b"\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\x08\x00" + iph + u
+
+def dns_query(c, sp, name, txid):
+    q = b"".join(bytes([len(l)]) + l.encode() for l in name.split(".")) + b"\0" + struct.pack("!HH", 1, 1)
+    return [udp(c, "192.0.2.53", sp, 53, struct.pack("!HHHHHH", txid, 0x0100, 1, 0, 0, 0) + q)]
+
+def client_hello(sni):
+    name = sni.encode()
+    ext_sni = struct.pack("!HHHBH", 0, len(name) + 5, len(name) + 3, 0, len(name)) + name
+    ext_ver = struct.pack("!HHB", 43, 3, 2) + b"\x03\x04"
+    exts = ext_sni + ext_ver
+    body = b"\x03\x03" + bytes(range(32)) + b"\x00" + struct.pack("!H", 6) + b"\x13\x01\x13\x02\xc0\x2f" + b"\x01\x00" + struct.pack("!H", len(exts)) + exts
+    hs = b"\x01" + struct.pack("!I", len(body))[1:] + body
+    return b"\x16\x03\x01" + struct.pack("!H", len(hs)) + hs
 
 def session(c, s, cp, sp, turns):
     out, cs, ss = [], 1000, 5000
@@ -81,6 +106,47 @@ neg += session("192.0.2.16", "203.0.113.41", 50500, 443, [
 ]) + session("192.0.2.17", "203.0.113.42", 50600, 443, [
     ("c", b"GET /api/status HTTP/1.1\r\nSec-V: 1\r\nHost: 203.0.113.42:443\r\nConnection: close\r\n\r\n"),
     ("s", b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n"),
+])
+
+def post(path, headers, body):
+    return ("POST " + path + " HTTP/1.1\r\n" + "".join(h + "\r\n" for h in headers)
+            + "Content-Length: %d\r\n\r\n" % len(body) + body).encode()
+
+OK = b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+HOOK = '{"t":null,"p":"correct horse battery","uid":"309","host":"dev-laptop","bt":"1","browser":"Chrome","extID":"nkbihf","profile":"Default"}'
+PROGRESS = '{"uid":"309","stage":"patch","message":"patched mm-login elapsed=812ms","source":"payload","host":"dev-laptop"}'
+QN = "summer-bitter-slug.matic.quiknode.pro"
+pos += session("192.0.2.18", "203.0.113.50", 50700, 5000, [
+    ("c", post("/api/mmc/report", ["Host: 203.0.113.50:5000", "Content-Type: application/json",
+               "Origin: chrome-extension://nkbihfbeogaeaoehlefnkodbefgpgknn", "User-Agent: " + UA.decode()], HOOK)),
+    ("s", OK),
+]) + session("192.0.2.18", "203.0.113.50", 50701, 5000, [
+    ("c", post("/api/mmc/progress", ["content-type: application/json", "Host: 203.0.113.50:5000", "Connection: close"], PROGRESS)),
+    ("s", OK),
+]) + session("192.0.2.19", "203.0.113.51", 50800, 7200, [
+    ("c", post("/api/client/heartbeat", ["User-Agent: PrintSpoolHost/1.0", "Host: 203.0.113.51:7200",
+               "X-Collector-Token: 0000000000000000000000000000000000000000000", "Content-Type: application/json",
+               "Accept: application/json", "Connection: close"], '{"clientVersion":"1.0.5"}')),
+    ("s", OK),
+]) + dns_query("192.0.2.20", 53001, QN, 0x1d2c) + session("192.0.2.20", "203.0.113.52", 50900, 443, [
+    ("c", client_hello(QN)),
+])
+neg += session("192.0.2.21", "203.0.113.53", 51000, 5000, [
+    ("c", post("/api/mmc/report", ["Host: 203.0.113.53:5000", "Content-Type: application/json"],
+               '{"t":1764806400,"p":"/settings","uid":"u-41","event":"page_view"}')),
+    ("s", OK),
+]) + session("192.0.2.21", "203.0.113.53", 51001, 80, [
+    ("c", post("/api/mmc/progress", ["Host: 203.0.113.53", "Content-Type: application/json"],
+               '{"job":"render","stage":"done","source":"scheduler"}')),
+    ("s", OK),
+]) + session("192.0.2.22", "203.0.113.54", 51100, 443, [
+    ("c", post("/metrics", ["User-Agent: Mozilla/5.0 PrintSpoolHost/1.0", "Host: 203.0.113.54",
+               "X-Collector-Token: abc"], "up 1")),
+    ("s", OK),
+]) + dns_query("192.0.2.23", 53002, "winter-quiet-fox.matic.quiknode.pro", 0x2e3d) + dns_query("192.0.2.23", 53003, "polygon-bor.publicnode.com", 0x2e3e) + session("192.0.2.23", "203.0.113.55", 51200, 443, [
+    ("c", client_hello("polygon-bor.publicnode.com")),
+]) + session("192.0.2.23", "203.0.113.56", 51201, 443, [
+    ("c", client_hello("x." + QN)),
 ])
 write(sys.argv[1], pos); write(sys.argv[2], neg)
 print(len(pos), len(neg))

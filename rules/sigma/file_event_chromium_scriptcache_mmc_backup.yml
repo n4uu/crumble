@@ -1,0 +1,41 @@
+title: Chromium Service Worker Cache or Session File Backed Up With an mmc Suffix
+id: 8ddc6e4d-eaea-4d64-9f94-d93f2e6937ca
+status: experimental
+description: |
+    Detects the backups the OtterCandy wallet module (DPRK, Contagious Interview) writes
+    while it patches a browser wallet extension in place. Before rewriting a script in
+    "Service Worker/ScriptCache" it copies the entry to "<entry>.mmc.bak", and before
+    killing and relaunching the browser it copies the session files ("Current Session",
+    "Last Tabs" and so on, and the "Sessions" folder) to "<name>.mmc_bak". Chrome and
+    Brave never create either suffix. A hit means a wallet extension in that profile was
+    or is being patched to post its unlock password.
+references:
+    - https://n4uu.github.io/2026/ottercandy-polygon-address-book/#the-wallet-module
+author: n4uu
+date: 2026-12-04
+tags:
+    - attack.persistence
+    - attack.t1176.001
+    - attack.collection
+    - attack.t1056
+    - detection.emerging-threats
+logsource:
+    category: file_event
+detection:
+    selection_cache:
+        TargetFilename|contains: 'Service Worker'
+        TargetFilename|endswith: '.mmc.bak'
+    selection_session_files:
+        TargetFilename|endswith:
+            - 'Current Session.mmc_bak'
+            - 'Current Tabs.mmc_bak'
+            - 'Last Session.mmc_bak'
+            - 'Last Tabs.mmc_bak'
+    selection_session_folder:
+        TargetFilename|contains:
+            - '\Sessions.mmc_bak\'
+            - '/Sessions.mmc_bak/'
+    condition: 1 of selection_*
+falsepositives:
+    - Unlikely
+level: high
