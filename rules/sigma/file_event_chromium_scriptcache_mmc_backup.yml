@@ -17,6 +17,7 @@ tags:
     - attack.persistence
     - attack.t1176.001
     - attack.collection
+    - attack.credential-access
     - attack.t1056
     - detection.emerging-threats
 logsource:
