@@ -24,8 +24,15 @@ alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy wallet module pro
 # PrintHost.exe, the native collector: WinHTTP to /api/client/* with its token header,
 # and its fixed agent string.
 alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy PrintHost collector API request with X-Collector-Token"; flow:established,to_server; http.uri; content:"/api/client/"; startswith; http.header_names; content:"|0d 0a|X-Collector-Token|0d 0a|"; nocase; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/#the-sixth-contract-and-the-collector; sid:9000006; rev:1;)
-alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy PrintHost collector User-Agent"; flow:established,to_server; http.user_agent; content:"PrintSpoolHost/"; startswith; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/#the-sixth-contract-and-the-collector; sid:9000007; rev:1;)
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy native collector User-Agent (PrintHost, VantageSync)"; flow:established,to_server; http.user_agent; pcre:"/^(?:PrintSpoolHost|VantageSync)\//"; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/#the-sixth-contract-and-the-collector; sid:9000007; rev:2;)
 # The first node the loader, the RAT and PrintHost ask for the contract is the
 # operator's own QuickNode endpoint. The eth_call is inside TLS; the name is not.
 alert dns $HOME_NET any -> any any (msg:"OtterCandy operator QuickNode Polygon endpoint lookup (DNS)"; dns.query; content:"summer-bitter-slug.matic.quiknode.pro"; nocase; bsize:37; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/#the-chain-briefly; sid:9000008; rev:1;)
 alert tls $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy operator QuickNode Polygon endpoint (TLS SNI)"; flow:established,to_server; tls.sni; content:"summer-bitter-slug.matic.quiknode.pro"; nocase; bsize:37; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/#the-chain-briefly; sid:9000009; rev:1;)
+
+# December 2026 builds of the wallet module (client 104): every request to the
+# panel carries x-mmc-token, x-mmc-nonce and x-mmc-ts, and a patched wallet can
+# also rewrite the recipient of a transaction and report it, as
+# {"uid":...,"host":...,"extID":...,"profile":...,"bt":...,"browser":...,"addr":<attacker>,"amount":...,"chain":...}
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy wallet module request with x-mmc-token"; flow:established,to_server; http.header_names; content:"|0d 0a|x-mmc-token|0d 0a|"; nocase; content:"|0d 0a|x-mmc-nonce|0d 0a|"; nocase; classtype:trojan-activity; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/; sid:9000010; rev:1;)
+alert http $HOME_NET any -> $EXTERNAL_NET any (msg:"OtterCandy patched wallet reporting a swapped transaction recipient"; flow:established,to_server; http.method; content:"POST"; http.request_body; content:"|22|extID|22 3a 22|"; content:"|22|addr|22 3a 22|"; distance:0; content:"|22|chain|22 3a 22|"; distance:0; classtype:credential-theft; reference:url,n4uu.github.io/2026/ottercandy-polygon-address-book/; sid:9000011; rev:1;)

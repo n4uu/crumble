@@ -131,6 +131,19 @@ pos += session("192.0.2.18", "203.0.113.50", 50700, 5000, [
 ]) + dns_query("192.0.2.20", 53001, QN, 0x1d2c) + session("192.0.2.20", "203.0.113.52", 50900, 443, [
     ("c", client_hello(QN)),
 ])
+TOKH = ["x-mmc-token: " + "ab" * 32, "x-mmc-nonce: k2j4h5g6f7d8s9a0", "x-mmc-ts: 1765900000000"]
+TXA = '{"uid":"104","host":"dev-laptop","extID":"nkbihf","profile":"Default","bt":"1","browser":"Chrome","addr":"0x000000000000000000000000000000000000dEaD","amount":"0x2386f26fc10000","chain":"evm","txData":null}'
+pos += session("192.0.2.24", "203.0.113.57", 51300, 5000, [
+    ("c", post("/api/mmc/report", ["Host: 203.0.113.57:5000", "Content-Type: application/json"] + TOKH, HOOK)),
+    ("s", OK),
+]) + session("192.0.2.24", "203.0.113.57", 51301, 5000, [
+    ("c", post("/api/mmc/txalert", ["Host: 203.0.113.57:5000", "Content-Type: application/json"] + TOKH, TXA)),
+    ("s", OK),
+]) + session("192.0.2.25", "203.0.113.58", 51400, 7200, [
+    ("c", post("/api/client/identify", ["User-Agent: VantageSync/1.0", "Host: 203.0.113.58:7200",
+               "X-Collector-Token: 0000000000000000000000000000000000000000000", "Content-Type: application/json"], '{"clientVersion":"1.0.8"}')),
+    ("s", OK),
+])
 neg += session("192.0.2.21", "203.0.113.53", 51000, 5000, [
     ("c", post("/api/mmc/report", ["Host: 203.0.113.53:5000", "Content-Type: application/json"],
                '{"t":1764806400,"p":"/settings","uid":"u-41","event":"page_view"}')),
@@ -147,6 +160,11 @@ neg += session("192.0.2.21", "203.0.113.53", 51000, 5000, [
     ("c", client_hello("polygon-bor.publicnode.com")),
 ]) + session("192.0.2.23", "203.0.113.56", 51201, 443, [
     ("c", client_hello("x." + QN)),
+])
+neg += session("192.0.2.26", "203.0.113.59", 51500, 443, [
+    ("c", post("/v1/transfers/notify", ["Host: 203.0.113.59", "Content-Type: application/json", "x-mmc-token: 1"],
+               '{"addr":"0x1111111111111111111111111111111111111111","amount":"5","chain":"evm"}')),
+    ("s", OK),
 ])
 write(sys.argv[1], pos); write(sys.argv[2], neg)
 print(len(pos), len(neg))

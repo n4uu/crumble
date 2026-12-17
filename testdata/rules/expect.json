@@ -88,5 +88,11 @@
     "OtterCandy_MMC_Patched_ScriptCache_Entry"
   ],
   "testdata/rules/neg/scriptcache/clean_0.mmc.bak": [],
-  "testdata/rules/neg/scriptcache/telemetry_0": []
+  "testdata/rules/neg/scriptcache/telemetry_0": [],
+  "testdata/rules/pos/scriptcache/patched_token_0": [
+    "OtterCandy_MMC_Patched_ScriptCache_Entry"
+  ],
+  "testdata/rules/pos/scriptcache/patched_txswap_0": [
+    "OtterCandy_MMC_Patched_ScriptCache_Entry"
+  ]
 }

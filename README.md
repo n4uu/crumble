@@ -280,7 +280,7 @@ YARA (`rules/yara/ottercookie.yar`):
 | `ContagiousInterview_TCP_Backdoor` | deobfuscated | `net` + child_process + JSON status lines + two of `vscode-ext.lock`, `.git-checker`, `ss_exec`, `URLS` |
 | `PolinRider_NullReceiver_Loader` | deobfuscated or plain | Ethereum RPC + `/0x/cls` and `/0x/ls` + `x-payload-b64` or `Sec-V`; fires on all six NullReceiver loaders from MalwareBazaar on 7 November 2026 |
 | `PolinRider_EthIndex_BSC_Stage_Loader` | deobfuscated | Ethereum block scan + a BSC node + `?.?` + the recipient read as `substring(2, 10)`: the 7 October 2026 loaders that point to BSC stages by block and position |
-| `OtterCandy_MMC_Patched_ScriptCache_Entry` | browser profile | a Chromium cache entry under `Service Worker/ScriptCache` whose wallet extension script carries the `fetch` the OtterCandy wallet module injects to post the unlock password; run it over Chrome's and Brave's user data |
+| `OtterCandy_MMC_Patched_ScriptCache_Entry` | browser profile | a Chromium cache entry under `Service Worker/ScriptCache` whose wallet extension script carries what the OtterCandy wallet module injects: the `fetch` that posts the unlock password (with or without the December `x-mmc-token` headers) or the hook that rewrites the recipient of transactions; run it over Chrome's and Brave's user data |
 
 Most rules target deobfuscated source on purpose. Every literal they would
 need is hidden by the string array until it's undone, and a rule written
@@ -327,6 +327,12 @@ agent, and the operator's QuickNode name in DNS and in the TLS SNI. The
 negatives are telemetry with a similar JSON body, the token header on
 another path, the agent string in the middle of a browser's, and other
 Polygon nodes.
+
+The December 2026 build of the wallet module (client 104) adds two: any
+request carrying `x-mmc-token` and `x-mmc-nonce`, and the report a patched
+wallet sends after it has swapped a transaction's recipient
+(`"extID"`, `"addr"`, `"chain"` in the body). The collector's agent rule also
+covers its new name, `VantageSync/`.
 
 `make test-rules` runs every YARA rule against `testdata/rules/expect.json`
 (exact match sets, negatives included) and validates the Sigma rules with
