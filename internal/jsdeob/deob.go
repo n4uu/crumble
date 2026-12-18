@@ -204,6 +204,11 @@ type bootstrap struct {
 	decoders []string // functions that read from the holder
 	rotation string   // source of the rotation IIFE, if any
 	encoding string
+	// seqRotation is set when the rotation call is one element of a comma
+	// expression whose other elements are the payload, as in
+	// `(function(a,b){...}(holder, 0x1234)),(async function(){...})()`.
+	// Only that element belongs to the bootstrap.
+	seqRotation bool
 
 	pieces []string // source of holder + decoders + rotation, in order
 }
@@ -220,6 +225,12 @@ func (b *bootstrap) spans(prog *ast.Program, src string) [][2]int {
 			if b.owns(st) {
 				s, e := span(src, st)
 				out = append(out, [2]int{s, e})
+			}
+			if b.seqRotation {
+				if el, ok := seqRotation(st, b.holder); ok {
+					s, e := exprSpan(src, el)
+					out = append(out, [2]int{s, e})
+				}
 			}
 		}
 	}
@@ -298,6 +309,18 @@ func bootstrapIn(list []ast.Statement, src string) *bootstrap {
 	for _, st := range list {
 		if isRotation(st, b.holder) {
 			b.rotation = stmtText(src, st)
+			b.pieces = append(b.pieces, b.rotation)
+			break
+		}
+		if el, ok := seqRotation(st, b.holder); ok {
+			s, e := exprSpan(src, el)
+			b.rotation = src[s:e]
+			if !parses(b.rotation) {
+				// The parentheses usually wrap the whole comma expression,
+				// so the element only parses with a pair of its own.
+				b.rotation = "(" + b.rotation + ")"
+			}
+			b.seqRotation = true
 			b.pieces = append(b.pieces, b.rotation)
 			break
 		}
@@ -409,7 +432,35 @@ func isRotation(st ast.Statement, holder string) bool {
 	if !ok {
 		return false
 	}
-	expr := es.Expression
+	return isRotationCall(es.Expression, holder)
+}
+
+// seqRotation finds the rotation call when it is one element of a comma
+// expression statement and returns that element alone.
+func seqRotation(st ast.Statement, holder string) (ast.Expression, bool) {
+	es, ok := st.(*ast.ExpressionStatement)
+	if !ok {
+		return nil, false
+	}
+	seq, ok := es.Expression.(*ast.SequenceExpression)
+	if !ok {
+		return nil, false
+	}
+	for _, el := range seq.Sequence {
+		if isRotationCall(el, holder) {
+			return el, true
+		}
+	}
+	return nil, false
+}
+
+// exprSpan is span for an expression, widened over the parentheses around
+// it so the slice evaluates on its own.
+func exprSpan(src string, e ast.Expression) (int, int) {
+	return widen(src, idx(e.Idx0()), idx(e.Idx1()))
+}
+
+func isRotationCall(expr ast.Expression, holder string) bool {
 	for {
 		u, ok := expr.(*ast.UnaryExpression)
 		if !ok {
@@ -704,11 +755,18 @@ func removeDead(src string, boot *bootstrap, known map[string]bool) string {
 
 		var edits []edit
 		var bootStmts []ast.Statement
+		var bootElems []ast.Expression
 		for _, list := range statementLists(prog) {
 			for _, st := range list {
 				if boot.owns(st) {
 					bootStmts = append(bootStmts, st)
 					continue
+				}
+				if boot.seqRotation {
+					if el, ok := seqRotation(st, boot.holder); ok {
+						bootElems = append(bootElems, el)
+						continue
+					}
 				}
 				if deadForwarder(st, known, uses) {
 					s, e := span(src, st)
@@ -721,15 +779,19 @@ func removeDead(src string, boot *bootstrap, known map[string]bool) string {
 
 		// The holder, decoders and rotation reference each other, so they
 		// go together, and only once nothing outside them uses any of them.
-		if len(edits) == 0 && len(bootStmts) > 0 {
+		if len(edits) == 0 && len(bootStmts)+len(bootElems) > 0 {
 			inBoot := map[string]int{}
+			count := func(n ast.Node) bool {
+				if id, ok := n.(*ast.Identifier); ok {
+					inBoot[id.Name.String()]++
+				}
+				return true
+			}
 			for _, st := range bootStmts {
-				walk(st, func(n ast.Node) bool {
-					if id, ok := n.(*ast.Identifier); ok {
-						inBoot[id.Name.String()]++
-					}
-					return true
-				})
+				walk(st, count)
+			}
+			for _, el := range bootElems {
+				walk(el, count)
 			}
 			external := false
 			for _, n := range names {
@@ -741,6 +803,10 @@ func removeDead(src string, boot *bootstrap, known map[string]bool) string {
 				for _, st := range bootStmts {
 					s, e := span(src, st)
 					edits = append(edits, edit{s, eatSemicolon(src, e), ""})
+				}
+				for _, el := range bootElems {
+					s, e := exprSpan(src, el)
+					edits = append(edits, edit{s, eatComma(src, e), ""})
 				}
 			}
 		}
@@ -810,6 +876,19 @@ func removeBindings(src string, st ast.Statement, dead func(string) bool) []edit
 
 // eatSemicolon extends a removal over the statement's own ';' so deleting
 // it doesn't leave an empty statement behind.
+// eatComma extends e over the comma that separates a removed element of a
+// comma expression from the next one.
+func eatComma(src string, e int) int {
+	i := e
+	for i < len(src) && (src[i] == ' ' || src[i] == '\t' || src[i] == '\n' || src[i] == '\r') {
+		i++
+	}
+	if i < len(src) && src[i] == ',' {
+		return i + 1
+	}
+	return e
+}
+
 func eatSemicolon(src string, e int) int {
 	if e < len(src) && src[e] == ';' {
 		return e + 1

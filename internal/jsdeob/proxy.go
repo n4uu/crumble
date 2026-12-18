@@ -1,6 +1,7 @@
 package jsdeob
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/dop251/goja/ast"
@@ -203,7 +204,7 @@ func inlineProxies(src string) string {
 			}
 			args := make([]string, len(x.ArgumentList))
 			for i, a := range x.ArgumentList {
-				args[i] = src[idx(a.Idx0()):idx(a.Idx1())]
+				args[i] = exprText(src, a)
 				if strings.HasPrefix(strings.TrimSpace(src[idx(a.Idx1()):]), "...") {
 					return true
 				}
@@ -211,9 +212,9 @@ func inlineProxies(src string) string {
 			var text string
 			switch {
 			case v.op != 0 && len(args) == 2:
-				text = "(" + args[0] + " " + v.op.String() + " " + args[1] + ")"
+				text = "(" + operand(args[0]) + " " + v.op.String() + " " + operand(args[1]) + ")"
 			case v.call && len(args) >= 1:
-				text = args[0] + "(" + strings.Join(args[1:], ", ") + ")"
+				text = operand(args[0]) + "(" + strings.Join(args[1:], ", ") + ")"
 			default:
 				return true
 			}
@@ -437,4 +438,52 @@ func proxyTemplate(fn *ast.FunctionLiteral) (proxyValue, bool) {
 		}
 	}
 	return proxyValue{}, false
+}
+
+// exprText returns an expression's source. goja keeps no node for
+// parentheses, so `b+('x')` ends before its last ')' and `(a+b)*c` starts
+// after its first '('. Grow the slice over adjacent parentheses until it
+// parses as an expression on its own.
+func exprText(src string, e ast.Expression) string {
+	s, t := idx(e.Idx0()), idx(e.Idx1())
+	if parses("(" + src[s:t] + "\n)") {
+		return src[s:t]
+	}
+	starts, ends := []int{s}, []int{t}
+	for i := s; i > 0 && len(starts) < 5; {
+		i--
+		if c := src[i]; c == '(' {
+			starts = append(starts, i)
+		} else if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			break
+		}
+	}
+	for i := t; i < len(src) && len(ends) < 5; i++ {
+		if c := src[i]; c == ')' {
+			ends = append(ends, i+1)
+		} else if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			break
+		}
+	}
+	for _, ns := range starts {
+		for _, ne := range ends {
+			if parses("(" + src[ns:ne] + "\n)") {
+				return src[ns:ne]
+			}
+		}
+	}
+	return src[s:t]
+}
+
+var simpleOperand = regexp.MustCompile(`^(?:[\w$]+(?:\.[\w$]+|\[[^\[\]]*\])*(?:\([^()]*\))?|'[^'\\]*'|"[^"\\]*"|\d+(?:\.\d+)?)$`)
+
+// operand parenthesises an argument that is about to become an operand or a
+// callee, unless it is a plain name, member, call, string or number:
+// splicing `a ? b : c` into `(x < y)` must not change what binds to what.
+func operand(t string) string {
+	t = strings.TrimSpace(t)
+	if simpleOperand.MatchString(t) {
+		return t
+	}
+	return "(" + t + ")"
 }

@@ -160,3 +160,51 @@ func TestProxyNotInlinedWhenObjectEscapes(t *testing.T) {
 		t.Errorf("proxy that escapes was rewritten: %s", got)
 	}
 }
+
+// The rotation call can be the first element of a comma expression whose
+// other element is the payload. Only the rotation may run in the VM, and the
+// strings must come out of the rotated array. Before the fix the rotation
+// went unnoticed and every string was read from the unrotated array.
+func TestRotationInsideCommaExpression(t *testing.T) {
+	src := `function h(){const a=['5','0x1','world','hello'];h=function(){return a;};return h();}
+function d(i,j){i=i-0x0;const a=h();return a[i];}
+(function(f,t){const g=d,a=f();while(!![]){try{const v=parseInt(g(0x3));if(v===t)break;else a['push'](a['shift']());}catch(e){a['push'](a['shift']());}}}(h,0x5),(function(){globalThis.out=d(0x2)+'-'+d(0x1);})());`
+	res, err := Deobfuscate(src, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Rotated {
+		t.Error("rotation not detected")
+	}
+	if !strings.Contains(res.Source, `hello-world`) && !strings.Contains(res.Source, `'hello'+'-'+'world'`) && !strings.Contains(res.Source, `"hello" + "-" + "world"`) {
+		t.Errorf("strings not taken from the rotated array:\n%s", res.Source)
+	}
+	if strings.Contains(res.Source, "shift") {
+		t.Errorf("rotation left in the output:\n%s", res.Source)
+	}
+	if !strings.Contains(res.Source, "globalThis.out") {
+		t.Errorf("payload removed with the rotation:\n%s", res.Source)
+	}
+}
+
+// goja keeps no node for parentheses, so an argument like b+('x') used to
+// lose its closing ')' when a proxy call was inlined, and the whole pass
+// was thrown away as unparsable.
+func TestProxyArgumentWithParentheses(t *testing.T) {
+	src := `const K={'aBcDe':function(f,x,y){return f(x,y);},'fGhIj':function(x,y){return x<y;}};
+function g(p,q){return p+q;}
+globalThis.r=K['aBcDe'](g,b0+('/Local_State'),(1+2)*3);
+globalThis.s=K['fGhIj'](c?1:2,3);`
+	res, err := Deobfuscate(src, Options{})
+	if err != nil && err != ErrNoStringArray {
+		t.Fatal(err)
+	}
+	if !Parses(res.Source) {
+		t.Fatalf("output does not parse:\n%s", res.Source)
+	}
+	for _, want := range []string{"g(b0+('/Local_State'), (1+2)*3)", "((c?1:2) < 3)"} {
+		if !strings.Contains(res.Source, want) {
+			t.Errorf("missing %q in:\n%s", want, res.Source)
+		}
+	}
+}
