@@ -133,6 +133,10 @@ func Extract(src []byte, opts Options) (*Report, error) {
 		rep.Notes = append(rep.Notes, fmt.Sprintf("JSON envelope; analysing the script in field %q (%d bytes)", field, len(inner)))
 		code = inner
 	}
+	if cjs, ok := esmToCJS(code); ok {
+		rep.Notes = append(rep.Notes, "ES module syntax rewritten to CommonJS before analysis")
+		code = cjs
+	}
 	d, err := jsdeob.Deobfuscate(code, jsdeob.Options{})
 	switch {
 	case d == nil && errors.Is(err, jsdeob.ErrParse):
@@ -184,6 +188,10 @@ func Extract(src []byte, opts Options) (*Report, error) {
 	}
 
 	strs := d.Strings
+	if extra := blob91Strings(code); len(extra) > 0 {
+		rep.Notes = append(rep.Notes, "string blob decoded (base91 slices, as in the PolinRider A10 loaders): "+strconv.Itoa(len(extra))+" strings")
+		strs = append(strs, extra...)
+	}
 	if rep.Trace != nil {
 		strs = append(strs, traceStrings(rep.Trace)...)
 	}
@@ -630,3 +638,7 @@ func didSomething(t *sandbox.Trace) bool {
 	}
 	return false
 }
+
+// ESMToCJS is esmToCJS for callers outside the package, such as the deobf
+// command.
+func ESMToCJS(src string) (string, bool) { return esmToCJS(src) }

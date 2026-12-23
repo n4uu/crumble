@@ -183,7 +183,12 @@ func runDeobf(args []string) error {
 	if err != nil {
 		return err
 	}
-	res, err := jsdeob.Deobfuscate(string(src), jsdeob.Options{KeepBootstrap: *keep})
+	code := string(src)
+	if cjs, ok := extract.ESMToCJS(code); ok {
+		fmt.Fprintln(os.Stderr, "note: ES module syntax rewritten to CommonJS")
+		code = cjs
+	}
+	res, err := jsdeob.Deobfuscate(code, jsdeob.Options{KeepBootstrap: *keep})
 	if res == nil {
 		return err
 	}

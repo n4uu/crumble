@@ -13,6 +13,10 @@ var (
 	urlRE    = regexp.MustCompile(`(?i)\b(?:https?|wss?)://[^\s'"<>\x60\\]+`)
 	ipPortRE = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b`)
 	domainRE = regexp.MustCompile(`(?i)\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,24})\b`)
+	// A whole string that is an EVM address: the wallet or contract a
+	// blockchain dead-drop loader reads. Inside longer text a 0x... run is
+	// usually a hash or calldata, so only exact strings count.
+	evmAddrRE = regexp.MustCompile(`^0x[0-9a-fA-F]{40}$`)
 )
 
 // tlds is deliberately short: the TLDs that show up in Contagious Interview
@@ -118,7 +122,15 @@ func indicators(strs []string) []Indicator {
 		}
 	}
 
-	out := append(append(urls, ipps...), doms...)
+	var addrs []Indicator
+	for _, s := range strs {
+		s = strings.TrimSpace(s)
+		if evmAddrRE.MatchString(s) && !seen["evm:"+strings.ToLower(s)] && strings.Trim(s[2:], "0") != "" {
+			seen["evm:"+strings.ToLower(s)] = true
+			addrs = append(addrs, Indicator{Type: "evm_address", Value: s})
+		}
+	}
+	out := append(append(append(urls, ipps...), doms...), addrs...)
 	sort.SliceStable(out, func(i, j int) bool { return !out[i].Benign && out[j].Benign })
 	return out
 }
